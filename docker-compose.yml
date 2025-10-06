@@ -1,0 +1,14 @@
+services:
+  db:
+    container_name: tiretracker-db
+    image: postgres:16
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: tiretracker
+    ports:
+      - "5543:5432"
+    volumes:
+      - tiretracker-pgdata:/var/lib/postgresql/data
+volumes:
+  tiretracker-pgdata:

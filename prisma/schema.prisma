@@ -1,0 +1,109 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// Domain models for tire tracking
+
+enum TirePosition {
+  FRONT_LEFT
+  FRONT_RIGHT
+  REAR_LEFT
+  REAR_RIGHT
+}
+
+enum TireSetType {
+  ALL_SEASON
+  WINTER
+}
+
+enum TireEventType {
+  INSTALL       // Install a tire set on a car (marks it active)
+  UNINSTALL     // Remove a tire set from a car (marks it inactive)
+  ROTATION      // Rotate tires within the currently active set
+  SEASON_SWAP   // Convenience: uninstall current set and install another
+}
+
+model Car {
+  id               String     @id @default(cuid())
+  createdAt        DateTime   @default(now())
+  updatedAt        DateTime   @updatedAt
+
+  name             String     // User-friendly car name, e.g., "Tom's Forester"
+  make             String?
+  model            String?
+  year             Int?
+  vin              String?    @unique
+
+  // Convenience pointer to the currently active tire set for this car
+  currentTireSetId String?    @unique
+  currentTireSet   TireSet?   @relation("CurrentTireSet", fields: [currentTireSetId], references: [id])
+
+  tireSets         TireSet[]  @relation("CarTireSets")
+  tireEvents       TireEvent[]
+}
+
+model TireSet {
+  id             String       @id @default(cuid())
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  carId          String
+  car            Car          @relation("CarTireSets", fields: [carId], references: [id])
+
+  // Back-reference for the car's currentTireSet relation
+  currentForCar  Car?         @relation("CurrentTireSet")
+
+  type           TireSetType
+  name           String       // e.g., "Michelin Defender 225/60R17"
+  size           String       // free-form size text
+  purchaseDate   DateTime?
+
+  // Optional initial install date for convenience; authoritative history is in TireEvent
+  initialInstall DateTime?
+
+  // Whether this set is currently considered active on its car
+  isActive       Boolean      @default(false)
+
+  tireEvents     TireEvent[]
+
+  @@index([carId])
+  @@index([isActive])
+}
+
+model TireEvent {
+  id            String        @id @default(cuid())
+  createdAt     DateTime      @default(now())
+
+  date          DateTime      // The real-world date of the event
+  odometer      Int           // Car odometer at time of event (miles)
+  type          TireEventType
+
+  carId         String
+  car           Car           @relation(fields: [carId], references: [id])
+
+  // For INSTALL/UNINSTALL/SEASON_SWAP/ROTATION, the relevant set
+  tireSetId     String?
+  tireSet       TireSet?      @relation(fields: [tireSetId], references: [id])
+
+  // Optional JSON payload for rotation position mapping or notes
+  // Example for rotation: { "fromTo": { "FRONT_LEFT": "REAR_LEFT", ... } }
+  // Example notes: { "note": "Rotated front to rear" }
+  details       Json?
+
+  notes         String?
+
+  @@index([carId, date])
+  @@index([tireSetId])
+  @@index([type])
+}
